@@ -11,18 +11,17 @@ const LISTE = /^(\s*)([-–•·*]|\d{1,2}[.)])\s+(.*)$/;    // Stichpunkt: Einr
 
 class Zufall {
   constructor(seed) {
-    let a = (seed ?? Math.floor(Math.random() * 2 ** 31)) | 0;
-    this.r = () => {                                     // mulberry32
-      a = (a + 0x6D2B79F5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    this.a = (seed ?? Math.floor(Math.random() * 2 ** 31)) | 0;   // Zustand: lässt sich merken und zurücksetzen
   }
-  random() { return this.r(); }
-  uniform(a, b) { return a + (b - a) * this.r(); }
-  gauss(mu, sigma) { return mu + sigma * Math.sqrt(-2 * Math.log(1 - this.r())) * Math.cos(2 * Math.PI * this.r()); }
-  randrange(n) { return Math.floor(this.r() * n); }
+  random() {                                             // mulberry32
+    const a = this.a = (this.a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  uniform(a, b) { return a + (b - a) * this.random(); }
+  gauss(mu, sigma) { return mu + sigma * Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random()); }
+  randrange(n) { return Math.floor(this.random() * n); }
   choice(liste) { return liste[this.randrange(liste.length)]; }
 }
 
@@ -35,7 +34,7 @@ export function textAufbereiten(text) {
     .replace(/\*\*([^*\n]+)\*\*|__([^_\n]+)__/g, (_, a, b) => `==${a ?? b}==`)   // fett -> unterstrichen
     .replace(/\*\*|`/g, "")                               // Reste/Code; „* “ als Stichpunkt bleibt
     .replace(/"([^"$]*)"/g, "„$1“")                       // gerade Anführungszeichen -> deutsche
-    .replace(/’/g, "'").replace(/[–—](?=\s)/g, "-");
+    .replace(/[’‘]/g, "'").replace(/”/g, "“").replace(/[–—](?=\s)/g, "-");
 }
 
 // --- Gliederung erkennen ----------------------------------------------------------------
@@ -306,26 +305,28 @@ export function matheParsen(quelle) {
   return folge(undefined);
 }
 
-// Ersatzstriche für Zeichen, die (noch) nicht in der Handschrift-Bibliothek sind – leicht zittrig wie von Hand.
+// Vorlagen für Zeichen, die (noch) nicht in der Handschrift-Bibliothek sind (x-Höhen, Grundlinie bei y = 0, aufrecht –
+// die Schräglage kommt wie bei allen Buchstaben erst beim Setzen dazu). Gezeichnet wird daraus mit runden Ecken und
+// leicht gebogenen Linien (vonHand); °, …, ±, ≠, ×, → und ⇒ werden, wo möglich, aus echten Strichen zusammengesetzt.
 const ERSATZ = {
-  "<": [[[0.75, -0.95], [0.05, -0.5], [0.75, -0.05]]],
-  ">": [[[0.05, -0.95], [0.75, -0.5], [0.05, -0.05]]],
-  "≤": [[[0.75, -1.15], [0.05, -0.7], [0.75, -0.25]], [[0.05, 0.05], [0.75, 0.05]]],
-  "≥": [[[0.05, -1.15], [0.75, -0.7], [0.05, -0.25]], [[0.05, 0.05], [0.75, 0.05]]],
-  "≈": [[[0, -0.62], [0.2, -0.75], [0.45, -0.6], [0.7, -0.72]], [[0, -0.3], [0.2, -0.43], [0.45, -0.28], [0.7, -0.4]]],
-  "→": [[[0, -0.5], [1.1, -0.5]], [[0.8, -0.75], [1.12, -0.5], [0.8, -0.25]]],
-  "⇒": [[[0, -0.62], [0.95, -0.62]], [[0, -0.32], [0.95, -0.32]], [[0.75, -0.9], [1.15, -0.47], [0.75, -0.05]]],
-  "∞": [[[0.55, -0.45], [0.35, -0.7], [0.1, -0.65], [0.05, -0.4], [0.25, -0.22], [0.55, -0.45], [0.85, -0.7],
-    [1.05, -0.62], [1.08, -0.35], [0.85, -0.2], [0.55, -0.45]]],
-  "π": [[[0, -0.82], [0.25, -0.95], [1.0, -0.98]], [[0.3, -0.95], [0.25, -0.45], [0.15, 0]], [[0.75, -0.97], [0.72, -0.3], [0.85, 0]]],
-  "°": [[[0.15, -1.6], [0.05, -1.45], [0.15, -1.3], [0.32, -1.38], [0.32, -1.55], [0.15, -1.6]]],
-  "±": [[[0.4, -1.0], [0.4, -0.35]], [[0.05, -0.68], [0.75, -0.68]], [[0.05, 0], [0.75, 0]]],
+  "<": [[[0.82, -0.98], [0.06, -0.5], [0.82, -0.02]]],
+  ">": [[[0.06, -0.98], [0.82, -0.5], [0.06, -0.02]]],
+  "≤": [[[0.82, -1.18], [0.06, -0.74], [0.82, -0.3]], [[0.04, 0.03], [0.84, 0]]],
+  "≥": [[[0.06, -1.18], [0.82, -0.74], [0.06, -0.3]], [[0.02, 0.03], [0.82, 0]]],
+  "≈": [[[0, -0.6], [0.27, -0.76], [0.58, -0.6], [0.9, -0.74]], [[0, -0.26], [0.27, -0.42], [0.58, -0.26], [0.9, -0.4]]],
+  "→": [[[0, -0.5], [1.9, -0.52]], [[1.62, -0.85], [1.93, -0.52], [1.62, -0.17]]],
+  "⇒": [[[0, -0.66], [1.5, -0.66]], [[0, -0.32], [1.5, -0.32]], [[1.25, -0.96], [1.7, -0.49], [1.25, -0.02]]],
+  "∞": [[[0.64, -0.42], [0.42, -0.7], [0.13, -0.66], [0.04, -0.4], [0.26, -0.17], [0.64, -0.42], [1.0, -0.68], [1.25, -0.62],
+    [1.29, -0.35], [1.02, -0.16], [0.64, -0.42]]],
+  "π": [[[0, -0.78], [0.3, -0.96], [1.12, -0.98]], [[0.36, -0.96], [0.31, -0.45], [0.16, 0]], [[0.84, -0.97], [0.8, -0.3], [0.97, 0]]],
+  "°": [[[0.2, -1.72], [0.05, -1.55], [0.17, -1.33], [0.38, -1.4], [0.4, -1.62], [0.2, -1.72]]],
+  "±": [[[0.45, -1.15], [0.45, -0.38]], [[0.05, -0.76], [0.85, -0.76]], [[0.05, 0], [0.85, 0]]],
   "×": [[[0.1, -0.85], [0.7, -0.15]], [[0.7, -0.85], [0.1, -0.15]]],
-  "≠": [[[0, -0.62], [0.8, -0.62]], [[0, -0.3], [0.8, -0.3]], [[0.6, -0.95], [0.2, 0.02]]],
-  "=": [[[0, -0.62], [0.8, -0.62]], [[0, -0.3], [0.8, -0.3]]],
-  "α": [[[0.95, -0.95], [0.7, -0.4], [0.45, -0.05], [0.15, -0.1], [0.05, -0.5], [0.3, -0.9], [0.6, -0.7], [0.75, -0.25], [0.95, 0]]],
-  "∈": [[[0.75, -0.9], [0.3, -0.85], [0.05, -0.5], [0.3, -0.12], [0.75, -0.1]], [[0.1, -0.5], [0.65, -0.5]]],
-  "Δ": [[[0.5, -1.8], [0.02, 0], [0.98, 0], [0.5, -1.8]]],
+  "≠": [[[0, -0.62], [0.85, -0.62]], [[0, -0.3], [0.85, -0.3]], [[0.65, -0.98], [0.22, 0.05]]],
+  "=": [[[0, -0.62], [0.85, -0.62]], [[0, -0.3], [0.85, -0.3]]],
+  "α": [[[0.98, -0.95], [0.72, -0.4], [0.46, -0.05], [0.15, -0.1], [0.05, -0.5], [0.3, -0.9], [0.62, -0.7], [0.78, -0.25], [1.0, 0]]],
+  "∈": [[[0.82, -0.92], [0.32, -0.87], [0.05, -0.5], [0.32, -0.12], [0.82, -0.08]], [[0.1, -0.5], [0.7, -0.5]]],
+  "Δ": [[[0.55, -1.75], [0.02, 0], [1.05, -0.02], [0.55, -1.75]]],
   "β": [[[0.15, 0.6], [0.15, -1.4], [0.3, -1.7], [0.6, -1.65], [0.65, -1.3], [0.35, -1.0], [0.75, -0.75], [0.75, -0.25], [0.45, -0.02], [0.15, -0.15]]],
   "γ": [[[0, -0.95], [0.25, -0.7], [0.45, -0.1], [0.4, 0.55], [0.3, 0.6], [0.35, 0.2], [0.6, -0.5], [0.8, -0.95]]],
   "δ": [[[0.65, -1.6], [0.25, -1.55], [0.3, -1.25], [0.7, -0.8], [0.75, -0.3], [0.45, 0], [0.1, -0.25], [0.15, -0.7], [0.6, -0.9]]],
@@ -335,21 +336,52 @@ const ERSATZ = {
   "σ": [[[1.0, -0.95], [0.45, -0.95], [0.15, -0.7], [0.1, -0.3], [0.35, -0.02], [0.65, -0.15], [0.75, -0.55], [0.55, -0.95]]],
   "φ": [[[0.45, -1.5], [0.45, 0.6]], [[0.45, -0.95], [0.15, -0.8], [0.05, -0.45], [0.3, -0.05], [0.6, -0.05], [0.85, -0.45], [0.75, -0.85], [0.45, -0.95]]],
   "ω": [[[0.15, -0.95], [0.05, -0.4], [0.25, -0.02], [0.5, -0.35], [0.55, -0.6], [0.6, -0.35], [0.85, -0.02], [1.05, -0.4], [0.95, -0.95]]],
-  "Σ": [[[1.0, -1.8], [0.05, -1.8], [0.55, -0.9], [0.05, 0], [1.0, 0]]],
-  "Ω": [[[0.05, 0], [0.35, 0], [0.15, -0.6], [0.2, -1.4], [0.55, -1.8], [0.9, -1.4], [0.95, -0.6], [0.75, 0], [1.05, 0]]],
-  "…": [[[0.1, -0.05], [0.12, -0.03]], [[0.5, -0.05], [0.52, -0.03]], [[0.9, -0.05], [0.92, -0.03]]],
+  "Σ": [[[1.0, -1.75], [0.05, -1.75], [0.55, -0.88], [0.05, 0], [1.0, 0]]],
+  "Ω": [[[0.05, 0], [0.35, 0], [0.15, -0.6], [0.2, -1.4], [0.55, -1.75], [0.9, -1.4], [0.95, -0.6], [0.75, 0], [1.05, 0]]],
+  "…": [[[0.1, -0.05], [0.12, -0.03]], [[0.48, -0.05], [0.5, -0.03]], [[0.86, -0.05], [0.88, -0.03]]],
   "|": [[[0.2, -1.75], [0.18, -0.6], [0.15, 0.45]]],
   "{": [[[0.5, -1.75], [0.28, -1.62], [0.25, -1.05], [0.05, -0.85], [0.25, -0.68], [0.22, -0.05], [0.45, 0.12]]],
   "}": [[[0.05, -1.75], [0.27, -1.62], [0.3, -1.05], [0.5, -0.85], [0.3, -0.68], [0.33, -0.05], [0.1, 0.12]]],
+  "[": [[[0.5, -1.75], [0.12, -1.73], [0.1, 0.38], [0.48, 0.4]]],
+  "]": [[[0.05, -1.75], [0.42, -1.73], [0.4, 0.38], [0.02, 0.4]]],
+  "&": [[[1.0, 0], [0.58, -0.55], [0.32, -1.08], [0.32, -1.52], [0.55, -1.7], [0.76, -1.5], [0.66, -1.16], [0.16, -0.72],
+    [0.05, -0.32], [0.3, -0.02], [0.66, -0.1], [0.95, -0.6]]],
 };
 const HOCHGESTELLT = { "²": "2", "³": "3", "¹": "1", "⁰": "0", "⁴": "4" };
+
+// --- Umbruch: was zusammenbleibt ------------------------------------------------------
+
+const ZAHL = /^[(„"]?[-+−±]?\d[\d.,:/–-]*[.,;:!?)“"]*$/;
+const EINHEIT = /^(%|‰|€|\$|£|°C?|°F|cm[²³]?|mm[²³]?|dm[²³]?|m[²³]?|km[²³]?|ha|kg|mg|g|t|l|ml|cl|hl|s|ms|min|h|Std\.?|Uhr|Mio\.?|Mrd\.?|Tsd\.?|Jh\.?|Jhd\.?|Euro|Cent|Prozent|Grad|Kilo|km\/h|m\/s|kWh|W|kW|V|A|J|N|Pa|Hz)[.,;:!?)“"]*$/;
+const VOR_ZAHL = /^[(„"]?(S\.|Seite|Seiten|Nr\.|Nummer|Kap\.|Kapitel|Abs\.|Art\.|§|§§|Z\.|Zeile|Zeilen|Aufgabe|Aufg\.|Abb\.|Abbildung|Tab\.|Tabelle|Bd\.|Band|Vers|V\.|l\.|ll\.|M|Material|Klasse|ca\.|Jahr|Jahre|Jahren|anno)$/i;
+const MONAT = /^(Jan(uar|\.)?|Feb(ruar|\.)?|März|Mär\.|Apr(il|\.)?|Mai|Jun(i|\.)?|Jul(i|\.)?|Aug(ust|\.)?|Sep(tember|t?\.)?|Okt(ober|\.)?|Nov(ember|\.)?|Dez(ember|\.)?)[.,;:!?)]*$/;
+const RECHENZEICHEN = /^(=|≈|≠|<|>|≤|≥|<=|>=|!=|→|->|⇒|=>|±|×|·|\+|&)$/;
+const ABK_PAAR = /^(z\.\s?B|d\.\s?h|u\.\s?a|o\.\s?Ä|u\.\s?U|v\.\s?a|i\.\s?d\.\s?R|v\.\s?Chr|n\.\s?Chr|s\.\s?o|s\.\s?u)\.?[.,;:!?)]*$/;
+
+// Darf zwischen zwei Wörtern nicht umbrochen werden? Zahl und Einheit („96 %“), Verweis und Zahl („Seite 48“, „S. 12“),
+// Datum („7. Juli“), getrennte Abkürzungen („z. B.“) und einzelne Satzzeichen („Wort –“, „Frage ?“).
+export function zusammenlassen(a, b) {
+  if (a.startsWith("$") || b.startsWith("$")) return false;
+  if (ZAHL.test(a) && EINHEIT.test(b)) return true;
+  if (VOR_ZAHL.test(a) && ZAHL.test(b)) return true;
+  if (/^\d{1,2}\.$/.test(a) && (MONAT.test(b) || /^\d{1,2}\.(\d{2,4})?[.,;:!?)]*$/.test(b))) return true;
+  if (ABK_PAAR.test(`${a} ${b}`) || ABK_PAAR.test(`${a}${b}`)) return true;
+  if (/^[–—\-:;!?%)»“"]+[.,;:!?]*$/.test(b) && !/^-\S/.test(b)) return true;   // einzelnes Satzzeichen nie an den Zeilenanfang
+  if (RECHENZEICHEN.test(a) || RECHENZEICHEN.test(b)) return true;   // „y ≤ 5“, „2 h → 50 km/h“: Zeichen nie allein am Rand
+  return false;
+}
 
 // --- Satz ---------------------------------------------------------------------------
 
 export class Handschrift {
   constructor(daten, seed) {
     this.p = daten.profil;
-    this.glyphen = daten.glyphen;
+    // Varianten vom alten Alphabet-Testblatt (einzeln hingeschriebene Buchstaben) nur, solange es keine andere
+    // gibt – auch keine selbst trainierte.
+    this.glyphen = Object.fromEntries(Object.entries(daten.glyphen).map(([c, liste]) => {
+      const echte = liste.filter((g) => !g.testblatt);
+      return [c, echte.length ? echte : liste];
+    }));
     this.zufall = new Zufall(seed);
     // Eigener Zufall für die Unregelmäßigkeit: ausgeschaltet bleibt die Schrift Strich für Strich wie bisher.
     this.unruhZufall = new Zufall(seed == null ? null : seed + 7919);
@@ -361,6 +393,13 @@ export class Handschrift {
     for (const c of "ABDEFHKLMNPRTZ") for (const g of this.glyphen[c] || []) h.push(Handschrift.hoehe(g));
     h.sort((a, b) => a - b);
     this.versal = h.length ? h[Math.floor(h.length / 2)] : 1.7;   // Großbuchstabenhöhe in x-Höhen
+    const median = (zeichen, f) => {
+      const v = [...zeichen].flatMap((c) => (this.glyphen[c] || []).map(f)).sort((a, b) => a - b);
+      return v.length ? v[Math.floor(v.length / 2)] : null;
+    };
+    const ys = (g) => g.striche.flatMap((s) => s.map(([, y]) => y));
+    this.oberlaenge = median("bdfhklt", (g) => -Math.min(...ys(g))) ?? 2.0;   // in x-Höhen über der Grundlinie
+    this.unterlaenge = median("gjpqy", (g) => Math.max(...ys(g))) ?? 1.0;     // in x-Höhen unter der Grundlinie
   }
 
   static hoehe(g) {
@@ -416,10 +455,73 @@ export class Handschrift {
              breite: (Math.max(...xs) - x0) * sx };
   }
 
-  // Von Hand gezeichneter Ersatz für Zeichen, die (noch) nicht in der Bibliothek sind.
+  // Ersatz für Zeichen, die (noch) nicht in der Bibliothek sind: aus echten Strichen, wo es geht, sonst nach Vorlage.
   ersatz(c) {
-    const striche = ERSATZ[c].map((s) => s.map(([x, y]) => [x + this.zufall.gauss(0, 0.02), y + this.zufall.gauss(0, 0.02)]));
-    return { striche, breite: Math.max(...striche.flat().map(([x]) => x)) };
+    const z = this.zufall, hat = (k) => this.glyphen[k]?.length > 0;
+    const fertig = (striche) => {                        // links bündig
+      const x0 = Math.min(...striche.flat().map(([x]) => x));
+      const s = striche.map((l) => l.map(([x, y]) => [x - x0, y]));
+      return { striche: s, breite: Math.max(...s.flat().map(([x]) => x)) };
+    };
+    const um = (g, hoehe, mx, my) => {                   // auf Höhe bringen (null: so lassen) und um (mx, my) legen
+      const xs = g.striche.flatMap((s) => s.map(([x]) => x)), ys = g.striche.flatMap((s) => s.map(([, y]) => y));
+      const y0 = Math.min(...ys), y1 = Math.max(...ys), xm = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const f = hoehe ? hoehe / Math.max(0.05, y1 - y0) : 1;
+      return g.striche.map((s) => s.map(([x, y]) => [mx + (x - xm) * f, my + (y - (y0 + y1) / 2) * f]));
+    };
+    const spitze = (x, y, h) => this.vonHand([[[x - 0.37 * h, y - 0.5 * h], [x + 0.02, y], [x - 0.37 * h, y + 0.5 * h]]]);
+    if (c === "…" && hat(".")) {
+      const abstand = z.gauss(0.38, 0.03);
+      return fertig([0, 1, 2].flatMap((i) => um(this.variante("."), null, i * abstand + z.gauss(0, 0.03), z.gauss(-0.03, 0.02))));
+    }
+    if (c === "°" && hat("o")) {                         // kleines o oben an der Großbuchstabenhöhe
+      const h = z.gauss(0.42, 0.03);
+      return fertig(um(this.variante("o"), h, 0, -this.versal + h / 2 + z.gauss(0, 0.04)));
+    }
+    if (c === "×" && hat("x")) return Handschrift.mittig(this.variante("x"), z.gauss(0.6, 0.04), -0.46, true);
+    if (c === "±" && hat("+") && hat("-")) {
+      const plus = Handschrift.mittig(this.variante("+"), z.gauss(0.8, 0.05), -0.76, true);
+      const strich = Handschrift.mittig(this.variante("-"), z.gauss(0.85, 0.05), z.gauss(-0.02, 0.02));
+      const dx = (plus.breite - strich.breite) / 2;
+      return fertig([...plus.striche, ...strich.striche.map((s) => s.map(([x, y]) => [x + dx, y]))]);
+    }
+    if (c === "≠" && hat("=") && hat("/")) {
+      const gleich = Handschrift.mittig(this.variante("="), z.gauss(0.85, 0.05), -0.46);
+      return fertig([...gleich.striche, ...um(this.variante("/"), z.gauss(1.05, 0.05), gleich.breite / 2, -0.46)]);
+    }
+    if (c === "→" && hat("-")) {
+      const schaft = Handschrift.mittig(this.variante("-"), z.gauss(1.9, 0.12), -0.5);
+      return fertig([...schaft.striche, ...spitze(schaft.breite, z.gauss(-0.5, 0.02), z.gauss(0.7, 0.04))]);
+    }
+    if (c === "⇒" && hat("=")) {
+      const gleich = Handschrift.mittig(this.variante("="), z.gauss(1.5, 0.1), -0.48);
+      return fertig([...gleich.striche, ...spitze(gleich.breite + 0.15, -0.48, z.gauss(0.95, 0.05))]);
+    }
+    return fertig(this.vonHand(ERSATZ[c]));
+  }
+
+  // Vorlage wie von Hand gezogen: runde Ecken (Catmull-Rom durch die Stützpunkte), jede Linie leicht gebogen.
+  vonHand(vorlage) {
+    const z = this.zufall, f = z.gauss(1, 0.04);
+    return vorlage.map((roh) => {
+      const p = roh.map(([x, y]) => [x * f, y * f]), glatt = [];
+      for (let i = 0; i + 1 < p.length; i++) {
+        const p0 = p[Math.max(0, i - 1)], p1 = p[i], p2 = p[i + 1], p3 = p[Math.min(p.length - 1, i + 2)];
+        const n = Math.max(2, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 0.12));
+        for (let j = 0; j < n; j++) {
+          const t = j / n, t2 = t * t, t3 = t2 * t;
+          glatt.push([0, 1].map((d) => 0.5 * (2 * p1[d] + (p2[d] - p0[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2
+            + (3 * p1[d] - p0[d] - 3 * p2[d] + p3[d]) * t3)));
+        }
+      }
+      glatt.push(p[p.length - 1]);
+      const [ax, ay] = glatt[0], [bx, by] = glatt[glatt.length - 1], l = Math.hypot(bx - ax, by - ay);
+      const bogen = l > 0.25 ? z.gauss(0, 0.035) * l : 0, nx = l ? (ay - by) / l : 0, ny = l ? (bx - ax) / l : 0;
+      return glatt.map(([x, y], i) => {
+        const b = bogen * Math.sin(Math.PI * i / Math.max(1, glatt.length - 1));
+        return [x + nx * b + z.gauss(0, 0.006), y + ny * b + z.gauss(0, 0.006)];
+      });
+    });
   }
 
   wort(text) {
@@ -510,11 +612,7 @@ export class Handschrift {
       const m = c === "=" ? Handschrift.mittig(g, this.zufall.gauss(0.8, 0.05), -0.46) : Handschrift.mittig(g, null, -0.45);
       return Handschrift.boxAus([[0, m, 1, 0]], m.breite);
     }
-    if (c === "×" && !g && this.glyphen.x) {
-      const m = Handschrift.mittig(this.variante("x"), this.zufall.gauss(0.6, 0.04), -0.46, true);
-      return Handschrift.boxAus([[0, m, 1, 0]], m.breite);
-    }
-    if (!g && ERSATZ[c]) {                               // noch nicht in der Bibliothek: Ersatz von Hand gezeichnet
+    if (!g && ERSATZ[c]) {                               // noch nicht in der Bibliothek: Ersatz (siehe ersatz)
       const e = this.ersatz(c);
       return Handschrift.boxAus([[0, e, 1, 0]], e.breite);
     }
@@ -603,7 +701,13 @@ export class Handschrift {
     this.buchstabenabstand = o.buchstabenabstand;
     const u = o.unregelmaessig ? Math.max(0, Number(o.unruhe) || 0) : 0;   // 0 = so gleichmäßig wie bisher
     this.unruhe = u;
-    const xh = this.schriftgroesse(papier) * o.groesse;
+    // Fester Zeilenschritt: Jede Zeile kommt gleich weit unter die vorige – jede Linie, wenn Ober- und Unterlänge
+    // (knapp) zwischen zwei Linien passen (dann etwas kleiner schreiben), sonst jede zweite. Nie mal so, mal so.
+    let xh = this.schriftgroesse(papier) * o.groesse;
+    const zeilenHoehe = (this.oberlaenge + this.unterlaenge) * xh;
+    const mehrfach = Math.max(1, Math.ceil(zeilenHoehe / (1.12 * papier.abstand) - 1e-9));
+    if (mehrfach === 1 && zeilenHoehe > papier.abstand) xh *= papier.abstand / zeilenHoehe;
+    const schritt = Math.max(o.zeilenSprung, mehrfach), eng = schritt === 1;
     const oben = Math.max(36.0, this.versal * xh + 14);
     const linien = papier.linien.filter((y) => y >= oben && y <= papier.hoehe - 2.2 * xh);
     const wortabst = Math.min(Math.max(this.p.wortabstand, 1.5), 3.5) * o.wortabstand;
@@ -631,12 +735,13 @@ export class Handschrift {
       const neig = this.zufall.gauss(0, 0.004);
       return [handLinie(x0, x1, y, 0.03, 1, neig), handLinie(x0 + 0.1 * xh, x1 - 0.05 * xh, y + 0.42 * xh, 0.03, 1, neig)];
     };
-    // Unregelmäßigkeit wie auf echten Seiten (gemessen an Mitschriften): jede Zeile läuft etwas schräg und ist
-    // etwas größer oder kleiner, jedes Wort sitzt etwas höher oder tiefer, ist etwas größer oder kleiner,
+    // Unregelmäßigkeit wie auf echten Seiten (gemessen an Mitschriften): jede Zeile ist etwas größer oder kleiner
+    // und läuft kaum merklich schräg, jedes Wort sitzt etwas höher oder tiefer, ist etwas größer oder kleiner,
     // die Wortabstände schwanken deutlich, der Zeilenanfang wandert. Eigener Zufall – ohne Unruhe bleibt alles wie bisher.
     const uz = this.unruhZufall, grenze = (v, a) => Math.max(-a, Math.min(a, v));
     const zeilenStil = () => (u ? {
-      schraeg: Math.tan(grenze(uz.gauss(0.1 * u, 0.22 * u), 1.0) * Math.PI / 180),   // leicht nach rechts unten
+      // kaum schräg: auf Linien und Kästchen folgt die Hand den Linien, sonst wirken die Zeilenabstände ungleich
+      schraeg: Math.tan(grenze(uz.gauss(0.02 * u, 0.06 * u), 0.2) * Math.PI / 180),
       dy: grenze(uz.gauss(0, 0.05 * u), 0.15),
       groesse: Math.exp(grenze(uz.gauss(0, 0.03 * u), 0.08)),
       einzug: grenze(uz.gauss(0.1 * u, 0.35 * u), 1.0) * xh,
@@ -682,90 +787,146 @@ export class Handschrift {
       // Steht rechts noch etwas (Strich, Spalte, Rand): Platz für die Schräglage der Großbuchstaben lassen
       const ueberhang = bx1 < papier.x_rechts - 1 ? (this.versal * groesse * this.p.neigung_tan + 0.6) * xh : 0;
       const linksRand = bx0 + rand, rechtsRand = bx1 - rand - ueberhang;
-      let stil = zeilenStil();
-      const start = linksRand + this.zufall.uniform(-1.0, 1.5) + stil.einzug;
-      const neueZeile = () => ({ frei: 0, kasten, bahn: p.bahn, x0: bx0, x1: bx1, rechts: rechtsRand, teile: [], linien: [] });
-      let zeile = { ...neueZeile(), frei: neben ? 0 : frei, anker: p.anker };
+      const freiHier = neben ? 0 : frei;
       if (!neben) frei = 0;                              // freie Linien gelten der Hauptspalte, nicht der Nebenrechnung
       const anfang = zeilen.length;
-      let x = start, links = start, drift = 0.0, zeilenAnfang = x, xEnde = x, markiert = false, markStart = null;
-      let tinteBis = -Infinity, vorGroesse = 1;          // rechter Tintenrand und Größe des vorigen Worts (nur mit Unruhe)
-      const unterkante = () => Math.max(0.3, (zeile.tief ?? 0) + 0.2) * xh + breite + 0.6;   // unter die tiefste Unterlänge
-      const schief = (l) => l.map(([px, py]) => [px, py + stil.schraeg * (px - zeilenAnfang)]);   // Striche laufen mit der Zeile
-      const markEnde = (bis) => {                        // ==Markierung== wird unterstrichen
-        if (markStart !== null) zeile.linien.push(schief(handLinie(markStart - 0.15 * xh, bis + 0.15 * xh, unterkante(), 0.04, 1)));
-        markStart = null;
-      };
-      const zeileFertig = () => {
-        markEnde(xEnde);
-        if (ue && o.unterstreichen && ue.stufe <= 2) zeile.linien.push(schief(handLinie(zeilenAnfang - 0.2 * xh, xEnde + 0.3 * xh, unterkante(), 0.04, 1)));
-        if (p.ergebnis && zeile.teile.length) zeile.linien.push(...doppelt(zeilenAnfang - 0.15 * xh, xEnde + 0.25 * xh, unterkante()).map(schief));
-        if (ausrichtung) {                               // [mitte] / [rechts] / $$…$$
-          const frei2 = rechtsRand - (xEnde - zeilenAnfang) - linksRand;
-          const dx = (ausrichtung === "mitte" ? frei2 / 2 : frei2) - (zeilenAnfang - linksRand);
-          for (const t of zeile.teile) t.x += dx;
-          zeile.linien = zeile.linien.map((l) => l.map(([px, py]) => [px + dx, py]));
-          zeile.ausgerichtet = true;
-        }
-        zeile.ende = xEnde;
-        zeilen.push(zeile);
-      };
-      if (sp) {                                          // Spiegelstrich davor, Folgezeilen bündig eingerückt
-        x = start + sp.ebene * 3.2 * xh;
-        const [teile, w] = this.aufzaehlungszeichen(sp.marke);
-        zeile.teile.push({ x, teile, drift: stil.dy, neigung: this.p.neigung_tan, id: ++idNr });
-        x = links = zeilenAnfang = xEnde = x + (w + 1.4) * xh;
-      }
+
+      // Wörter, ==Markierungen== und Gruppen, die nicht getrennt werden („96 %“, „Seite 48“, „7. Juli“, „z. B.“)
       const absatz = ue ? ue.text : sp ? sp.text : roh.trim();
-      const tokens = absatz.match(/\$[^$]+\$\S*|\S+/g) || [];
-      for (let tok of tokens) {
-        let markiertHier = markiert;
-        if (tok.startsWith("==") && tok.length > 2) { markiert = markiertHier = true; tok = tok.slice(2); }
+      const eintraege = [];
+      let markiert = false;
+      for (let tok of absatz.match(/\$[^$]+\$\S*|\S+/g) || []) {
+        let mark = markiert;
+        if (tok.startsWith("==") && tok.length > 2) { markiert = mark = true; tok = tok.slice(2); }
         const ende = /==([.,;:!?)]*)$/.exec(tok);
         if (ende && markiert) { tok = tok.slice(0, ende.index) + ende[1]; markiert = false; }
-        if (!tok) continue;
-        let stuecke = [this.wortOderFormel(tok)];
-        const platz = (rechtsRand - links) / xh / groesse;
-        if (stuecke[0][1] > platz) stuecke = this.passendMachen(tok, stuecke[0], platz);
-        for (let [teile, w] of stuecke) {
-          if (!teile.length) continue;
-          const wortGroesse = u ? stil.groesse * Math.exp(grenze(uz.gauss(0, 0.12 * u), 0.25)) : 1;
-          const wortDy = u ? stil.dy + grenze(uz.gauss(0, 0.2 * u), 0.5) : 0;
-          if (groesse * wortGroesse !== 1) { teile = skaliert(teile, groesse * wortGroesse); w *= groesse * wortGroesse; }
-          if (u && x > links) {                          // schräge, größere Buchstaben ragen über ihre Breite: Wörter nie zusammenkleben
-            const fehlt = tinteBis + 1.4 * xh * Math.max(vorGroesse, wortGroesse) - (x + tinte(teile, this.p.neigung_tan)[0] * xh);
-            if (fehlt > 0) x += fehlt;
-          }
-          if (x > links && x + w * xh > rechtsRand) {    // Umbruch
-            zeileFertig();
-            zeile = neueZeile();
-            stil = zeilenStil();
-            tinteBis = -Infinity;
-            x = links = sp ? links : linksRand + this.zufall.uniform(-1.0, 1.5) + stil.einzug;
-            zeilenAnfang = x;
-            drift = 0.0;
-          }
-          const neigung = this.p.neigung_tan + this.zufall.gauss(0, 0.03 * (1 + 0.5 * u));
-          drift = Math.max(-0.08, Math.min(0.08, drift + this.zufall.gauss(0, 0.03)));   // bleibt auf der Linie
-          const lage = drift + wortDy;                   // Höhe des Worts; dazu läuft die Zeile schräg
-          const schraeg = stil.schraeg * (x - zeilenAnfang) / xh;
-          if (zeile.gleichX == null && /^[=≈]$/.test(tok)) zeile.gleichX = x;           // für bündige Rechenschritte
-          if (zeile.strichAb == null && tok === "|") zeile.strichAb = zeile.teile.length;
-          zeile.teile.push({ x, teile, drift: lage + schraeg, neigung, id: ++idNr });
-          if (u) { tinteBis = x + tinte(teile, neigung)[1] * xh; vorGroesse = wortGroesse; }
-          zeile.tief = Math.max(zeile.tief ?? 0, Handschrift.boxAus(teile, w).unten + Math.abs(lage));
-          if (markiertHier && markStart === null) markStart = x;
-          if (!markiertHier) markEnde(xEnde);
-          xEnde = x + w * xh;
-          let luecke = Math.max(1.0, this.zufall.gauss(wortabst, 0.35));
-          if (u) {                                       // mal weit, seltener eng – nie so eng, dass Wörter zusammenlaufen
-            const z = grenze(uz.gauss(0.05, 0.4 * u), 1.1);
-            luecke = Math.min(3 * wortabst, Math.max(1.5, 0.6 * wortabst, luecke * Math.exp(z < 0 ? 0.5 * z : z)));
-          }
-          x += (w + (neben ? 0.7 : 1) * luecke * wortGroesse) * xh;   // Nebenrechnung enger; große Wörter mit mehr Luft
-        }
+        if (tok) eintraege.push({ tok, mark });
       }
-      zeileFertig();
+      const gruppen = [];
+      eintraege.forEach((e, i) => (i && zusammenlassen(eintraege[i - 1].tok, e.tok) ? gruppen[gruppen.length - 1].push(e) : gruppen.push([e])));
+
+      // Setzt den Absatz in Zeilen; vorUmbruch = Gruppen, vor denen umbrochen werden muss. Liefert die Zeilen.
+      let zerrissen = new Set();                          // Gruppen, die trotz Platz in einer Zeile getrennt wurden
+      const absatzBauen = (vorUmbruch) => {
+        zerrissen = new Set();
+        let stil = zeilenStil();
+        const start = linksRand + this.zufall.uniform(-1.0, 1.5) + stil.einzug;
+        const neueZeile = () => ({ frei: 0, kasten, bahn: p.bahn, x0: bx0, x1: bx1, rechts: rechtsRand, teile: [], linien: [], gruppen: [] });
+        let zeile = { ...neueZeile(), frei: freiHier, anker: p.anker };
+        let x = start, links = start, drift = 0.0, zeilenAnfang = x, xEnde = x, markStart = null;
+        let tinteBis = -Infinity, vorGroesse = 1;        // rechter Tintenrand und Größe des vorigen Worts (nur mit Unruhe)
+        const unterkante = () => Math.max(0.3, (zeile.tief ?? 0) + 0.2) * xh + breite + 0.6;   // unter die tiefste Unterlänge
+        const schief = (l) => l.map(([px, py]) => [px, py + stil.schraeg * (px - zeilenAnfang)]);   // Striche laufen mit der Zeile
+        const markEnde = (bis) => {                      // ==Markierung== wird unterstrichen
+          if (markStart !== null) zeile.linien.push(schief(handLinie(markStart - 0.15 * xh, bis + 0.15 * xh, unterkante(), 0.04, 1)));
+          markStart = null;
+        };
+        const zeileFertig = () => {
+          markEnde(xEnde);
+          if (ue && o.unterstreichen && ue.stufe <= 2) zeile.linien.push(schief(handLinie(zeilenAnfang - 0.2 * xh, xEnde + 0.3 * xh, unterkante(), 0.04, 1)));
+          if (p.ergebnis && zeile.teile.length) zeile.linien.push(...doppelt(zeilenAnfang - 0.15 * xh, xEnde + 0.25 * xh, unterkante()).map(schief));
+          if (ausrichtung) {                             // [mitte] / [rechts] / $$…$$
+            const frei2 = rechtsRand - (xEnde - zeilenAnfang) - linksRand;
+            const dx = (ausrichtung === "mitte" ? frei2 / 2 : frei2) - (zeilenAnfang - linksRand);
+            for (const t of zeile.teile) t.x += dx;
+            zeile.linien = zeile.linien.map((l) => l.map(([px, py]) => [px + dx, py]));
+            zeile.ausgerichtet = true;
+          }
+          zeile.ende = xEnde;
+          zeile.anfangX = zeilenAnfang;
+          zeilen.push(zeile);
+        };
+        const umbrechen = () => {
+          zeileFertig();
+          zeile = neueZeile();
+          stil = zeilenStil();
+          tinteBis = -Infinity;
+          x = links = sp ? links : linksRand + this.zufall.uniform(-1.0, 1.5) + stil.einzug;
+          zeilenAnfang = x;
+          drift = 0.0;
+        };
+        // Ein Wort als Stück(e): zu breite Wörter getrennt, Formeln verkleinert; Größe und Höhe mit Unruhe.
+        const stueckeVon = ({ tok, mark }) => {
+          let stuecke = [this.wortOderFormel(tok)];
+          const platz = (rechtsRand - links) / xh / groesse;
+          if (stuecke[0][1] > platz) stuecke = this.passendMachen(tok, stuecke[0], platz);
+          return stuecke.filter(([t]) => t.length).map(([teile, w]) => {
+            // Jede Linie beschrieben (wenig Luft zur Zeile darüber): Wörter dürfen weniger wachsen und absinken
+            const wortGroesse = u ? Math.min(eng ? 1.1 : 1.4, stil.groesse * Math.exp(grenze(uz.gauss(0, 0.12 * u), 0.25))) : 1;
+            const wortDy = u ? grenze(stil.dy + grenze(uz.gauss(0, 0.2 * u), 0.5), eng ? 0.25 : 0.6) : 0;
+            const f = groesse * wortGroesse;
+            return { tok, mark, teile: f !== 1 ? skaliert(teile, f) : teile, w: w * f, wortGroesse, wortDy };
+          });
+        };
+        if (sp) {                                        // Spiegelstrich davor, Folgezeilen bündig eingerückt
+          x = start + sp.ebene * 3.2 * xh;
+          const [teile, w] = this.aufzaehlungszeichen(sp.marke);
+          zeile.teile.push({ x, teile, drift: stil.dy, neutral: 0, neigung: this.p.neigung_tan, id: ++idNr });
+          x = links = zeilenAnfang = xEnde = x + (w + 1.4) * xh;
+        }
+        gruppen.forEach((gruppe, gi) => {
+          const stuecke = gruppe.flatMap(stueckeVon);
+          const breiteGruppe = stuecke.reduce((a, s) => a + s.w, 0) + (stuecke.length - 1) * wortabst;   // in x-Höhen
+          const ganzPasst = breiteGruppe * xh <= rechtsRand - links;   // passt die Gruppe überhaupt in eine Zeile?
+          stuecke.forEach((st, si) => {
+            const { tok, mark, teile, w, wortGroesse, wortDy } = st;
+            if (u && x > links) {                        // schräge, größere Buchstaben ragen über ihre Breite: Wörter nie zusammenkleben
+              const fehlt = tinteBis + 1.4 * xh * Math.max(vorGroesse, wortGroesse) - (x + tinte(teile, this.p.neigung_tan)[0] * xh);
+              if (fehlt > 0) x += fehlt;
+            }
+            if (x > links) {                             // Umbruch – Gruppen bleiben zusammen, wenn sie in eine Zeile passen
+              const zuBreit = x + w * xh > rechtsRand;
+              if (si === 0 ? (vorUmbruch.has(gi) || zuBreit || (ganzPasst && x + breiteGruppe * xh > rechtsRand))
+                           : (zuBreit && (!ganzPasst || x + w * xh > rechtsRand + 0.8 * xh))) {
+                if (si > 0 && ganzPasst && !vorUmbruch.has(gi)) zerrissen.add(gi);
+                umbrechen();
+              }
+            }
+            if (si === 0) zeile.gruppen.push(gi);
+            const neigung = this.p.neigung_tan + this.zufall.gauss(0, 0.03 * (1 + 0.5 * u));
+            drift = Math.max(-0.08, Math.min(0.08, drift + this.zufall.gauss(0, 0.03)));   // bleibt auf der Linie
+            const lage = drift + wortDy;                 // Höhe des Worts; dazu läuft die Zeile schräg
+            const schraeg = stil.schraeg * (x - zeilenAnfang) / xh;
+            if (zeile.gleichX == null && /^[=≈]$/.test(tok)) zeile.gleichX = x;           // für bündige Rechenschritte
+            if (zeile.strichAb == null && tok === "|") zeile.strichAb = zeile.teile.length;
+            zeile.teile.push({ x, teile, drift: lage + schraeg, neutral: drift + schraeg, neigung, id: ++idNr });   // neutral: ohne Unruhe-Höhe
+            if (u) { tinteBis = x + tinte(teile, neigung)[1] * xh; vorGroesse = wortGroesse; }
+            zeile.tief = Math.max(zeile.tief ?? 0, Handschrift.boxAus(teile, w).unten + Math.abs(lage));
+            if (mark && markStart === null) markStart = x;
+            if (!mark) markEnde(xEnde);
+            xEnde = x + w * xh;
+            let luecke = Math.max(1.0, this.zufall.gauss(wortabst, 0.35));
+            if (u) {                                     // mal weit, seltener eng – nie so eng, dass Wörter zusammenlaufen
+              const z = grenze(uz.gauss(0.05, 0.4 * u), 1.1);
+              luecke = Math.min(3 * wortabst, Math.max(1.5, 0.6 * wortabst, luecke * Math.exp(z < 0 ? 0.5 * z : z)));
+            }
+            if (si + 1 < stuecke.length) luecke = Math.min(luecke, wortabst);   // „96 %“, „z. B.“: innerhalb der Gruppe normal eng
+            x += (w + (neben ? 0.7 : 1) * luecke * wortGroesse) * xh;   // Nebenrechnung enger; große Wörter mit mehr Luft
+          });
+        });
+        zeileFertig();
+        return zeilen.slice(anfang);
+      };
+
+      // Neu setzen (gleicher Zufall), wenn eine Gruppe doch zerrissen wurde – die Wörter liefen breiter als geschätzt –
+      // oder ein einzelnes kurzes Wort allein in der letzten Zeile stünde: dann vor der Gruppe bzw. vor dem letzten
+      // Wort der Zeile davor umbrechen.
+      const merken = { z: this.zufall.a, uz: uz.a, id: idNr, zuletzt: { ...this.zuletzt } };
+      let vorUmbruch = new Set(), gebaut = absatzBauen(vorUmbruch), witwe = false;
+      for (let runde = 0; runde < 6; runde++) {
+        let mehr = [...zerrissen];
+        const [vorletzte, letzte] = gebaut.slice(-2);
+        if (!mehr.length && !witwe && gebaut.length >= 2 && !ausrichtung && letzte.gruppen.length === 1 &&
+            vorletzte.gruppen.length >= 3 && letzte.ende - letzte.anfangX < 0.3 * (rechtsRand - linksRand)) {
+          mehr = [vorletzte.gruppen[vorletzte.gruppen.length - 1]];
+          witwe = true;
+        }
+        if (!mehr.length) break;
+        vorUmbruch = new Set([...vorUmbruch, ...mehr]);
+        zeilen.length = anfang;
+        this.zufall.a = merken.z; uz.a = merken.uz; idNr = merken.id; this.zuletzt = { ...merken.zuletzt };
+        gebaut = absatzBauen(vorUmbruch);
+      }
       if (zeilen.length - anfang === 1) zeilen[anfang].einzeilig = true;
       if (!neben) vorher = p.bahn === "stichwort" ? "stichwort" : ue ? "ueberschrift" : sp ? "stichpunkt" : "text";
     }
@@ -816,7 +977,7 @@ export class Handschrift {
     const vereinen = (karte, striche) => { for (const [b, y] of profil(striche, true)) if (!(karte.get(b) >= y)) karte.set(b, y); };
     const ueberlappt = (a, b) => a === b || (B.bahnen[a][0] < B.bahnen[b][1] && B.bahnen[b][0] < B.bahnen[a][1]);
 
-    const seiten = [], sprung = o.zeilenSprung, RAHMEN_NEIGUNG = 0.003;
+    const seiten = [], RAHMEN_NEIGUNG = 0.003;
     const neben = (z) => z.bahn === "neben";
     // Je Seite: Tinte (unten) und Trennstriche (untenBalken) als tiefster Punkt je Streifen, belegte Linien,
     // letzte Linie je Bahn (ks), letzte Hauptzeile für Nebenrechnungen.
@@ -829,7 +990,7 @@ export class Handschrift {
     const basis = (bahn, f) => {                         // nächste freie Linie unter allem, was in dieser Bahn steht
       let b = bahn === "voll" ? kMax : -1;
       if (bahn !== "voll") for (const [n, k] of Object.entries(ks)) if (ueberlappt(n, bahn)) b = Math.max(b, k);
-      return b < 0 ? 0 : b + sprung + f;
+      return b < 0 ? 0 : b + schritt + f;
     };
     const rahmenSchliessen = () => {                     // handgezeichnetes Rechteck um den Kasten
       if (!rahmen) return;
@@ -861,7 +1022,7 @@ export class Handschrift {
     const balkenSetzen = (liste, ziel) => {
       for (const r of liste) {
         const a = balken[r.name];                        // Nebenrechnungen: ein Strich je zusammenhängendem Block
-        if (a && r.name === "nr" && (ziel > a.k + sprung || Math.abs(a.x - r.x) > 0.5 || a.kasten !== r.kasten)) balkenZeichnen(r.name);
+        if (a && r.name === "nr" && (ziel > a.k + schritt || Math.abs(a.x - r.x) > 0.5 || a.kasten !== r.kasten)) balkenZeichnen(r.name);
         const b = balken[r.name];
         balken[r.name] = b ? { ...b, y0: Math.min(b.y0, r.y0), y1: Math.max(b.y1, r.y1), k: ziel } : { ...r, k: ziel };
       }
@@ -894,37 +1055,83 @@ export class Handschrift {
         if (z.anker === "vorher" && letzteHaupt >= 0) ziel = Math.max(ziel, letzteHaupt);   // Nebenrechnung neben ihre Zeile
         return ziel;
       };
-      let ziel = zielVon();
+      // Prüft die Zeile auf Linie ziel: Tinte, Kastenrand und senkrechte Striche dürfen nichts berühren.
+      const pruefen = (zz, ziel) => {
+        const y = linien[ziel];
+        const striche = zeichneZeile(zz, y, dx);
+        let pruef = striche;
+        const imRahmen = zz.kasten && !(B.name === "rand" && neben(zz));   // Nebenrechnungen im Rand stehen außerhalb
+        const [x0, x1] = (imRahmen ? kastenBreite.get(zz.kasten) : [zz.x0, zz.x1]).map((v) => v + dx);
+        if (imRahmen && (!rahmen || rahmen.nr !== zz.kasten)) {   // erste Kastenzeile: künftige Oberkante mitprüfen
+          const lo = Math.min(y - this.versal * xh, ...striche.flatMap((s) => s.punkte.map(([, py]) => py)));
+          const yk = lo - 0.75 * xh - RAHMEN_NEIGUNG * (x1 - x0 + 2 * xh);   // auch wenn der Strich etwas schräg läuft
+          pruef = striche.concat({ punkte: [[x0 - 0.5 * xh, yk], [x1 + 0.5 * xh, yk]], breite });
+        }
+        const balkenHier = striche.length ? balkenFuer(zz, y) : [];
+        const balkenStriche = balkenHier.map((b) => ({ punkte: [[b.x, b.y0], [b.x, b.y1]], breite }));
+        // Lesereihenfolge: nichts darf über die Grundlinie der vorigen Zeile derselben Lesespalte ragen
+        // (sonst wirkt es wie dieselbe Zeile); Zeilen über die ganze Breite zählen für alle Spalten.
+        const spur = `${neben(zz) || zz.bahn === "stichwort" ? zz.bahn : "haupt"}${spalte}`;
+        const zaehlt = (v) => zz.bahn === "voll" ? [...belegt.values()].some((b) => b.has(v)) : belegt.get(spur)?.has(v) || belegt.get("voll")?.has(v);
+        let vor = ziel - 1;
+        while (vor >= 0 && !zaehlt(vor)) vor--;
+        const ys = pruef.flatMap((s) => s.punkte.map(([, py]) => py));
+        const ueberGrundlinie = vor >= 0 && ys.length > 0 && Math.min(...ys) < linien[vor] + 0.2 * xh;
+        const ok = !(ueberGrundlinie || beruehrt(profil(pruef, false), unten, untenBalken) || beruehrt(profil(balkenStriche, false), unten));
+        return { ok, y, striche, balkenHier, balkenStriche, spur, x0, x1, imRahmen, vor };
+      };
+      // Stößt ein Wort an die Zeile darüber, rutscht nicht die ganze Zeile eine Linie tiefer (das gäbe ungleiche
+      // Zeilenabstände): nur dieses Wort sitzt dann wieder auf der Linie (falls die Unruhe es angehoben hat)
+      // oder wird etwas kleiner geschrieben – so wie man es von Hand auch macht. Liefert die angepasste Zeile oder null.
+      const ausweichen = (zz, ziel, vor) => {
+        const y = linien[ziel];
+        const stoesst = (t) => {
+          const st = zeichneZeile({ teile: [t], linien: [] }, y, dx);
+          const ys = st.flatMap((s) => s.punkte.map(([, py]) => py));
+          return (vor >= 0 && ys.length > 0 && Math.min(...ys) < linien[vor] + 0.2 * xh) || beruehrt(profil(st, false), unten, untenBalken);
+        };
+        const rand = (t) => tinte(t.teile, t.neigung).map((v) => t.x + v * xh);   // Tintenrand in pt
+        let geaendert = false;
+        const teile = zz.teile.map((t) => ({ ...t }));
+        for (const [i, t] of teile.entries()) {
+          if (!stoesst(t)) continue;
+          const aufLinie = Math.max(t.drift, t.neutral ?? t.drift);
+          const links = i > 0 ? rand(teile[i - 1])[1] : -Infinity, rechts = i + 1 < teile.length ? rand(teile[i + 1])[0] : Infinity;
+          let k = null;
+          suche: for (const [f, dy] of [[1, 0], [0.9, 0], [0.82, 0], [0.75, 0.06], [0.7, 0.1], [0.64, 0.12]]) {
+            for (const seit of [0, 0.35, -0.35, 0.7, -0.7]) {   // notfalls ein Stück zur Seite, ohne den Nachbarn zu nahe zu kommen
+              if (f === 1 && seit === 0 && aufLinie === t.drift) continue;
+              const kand = { ...t, x: t.x + seit * xh, teile: f === 1 ? t.teile : skaliert(t.teile, f), drift: aufLinie + dy };
+              const [a, b] = rand(kand);
+              if (seit && (a - links < 1.0 * xh || rechts - b < 1.0 * xh)) continue;
+              if (!stoesst(kand)) { k = kand; break suche; }
+            }
+          }
+          if (!k) return null;
+          teile[i] = k;
+          geaendert = true;
+        }
+        return geaendert ? { ...zz, teile } : null;
+      };
+      let ziel = zielVon(), versucht = -1;
       for (;;) {
         if (ziel >= linien.length) {                     // passt auf dieser Seite (Spalte) nirgends mehr
           if (B.spalteDx && spalte === 0 && z.bahn !== "voll") spalteWechseln(); else neueSeite();
           ziel = zielVon();
           continue;
         }
-        const y = linien[ziel];
-        const striche = zeichneZeile(z, y, dx);
-        let pruef = striche;
-        const imRahmen = z.kasten && !(B.name === "rand" && neben(z));   // Nebenrechnungen im Rand stehen außerhalb
-        const [x0, x1] = (imRahmen ? kastenBreite.get(z.kasten) : [z.x0, z.x1]).map((v) => v + dx);
-        if (imRahmen && (!rahmen || rahmen.nr !== z.kasten)) {   // erste Kastenzeile: künftige Oberkante mitprüfen
-          const lo = Math.min(y - this.versal * xh, ...striche.flatMap((s) => s.punkte.map(([, py]) => py)));
-          const yk = lo - 0.75 * xh - RAHMEN_NEIGUNG * (x1 - x0 + 2 * xh);   // auch wenn der Strich etwas schräg läuft
-          pruef = striche.concat({ punkte: [[x0 - 0.5 * xh, yk], [x1 + 0.5 * xh, yk]], breite });
+        let r = pruefen(z, ziel);
+        if (!r.ok && versucht !== ziel) {
+          versucht = ziel;
+          const angepasst = ausweichen(z, ziel, r.vor);
+          const r2 = angepasst && pruefen(angepasst, ziel);
+          if (r2?.ok) { z.teile = angepasst.teile; r = r2; }
         }
-        const balkenHier = striche.length ? balkenFuer(z, y) : [];
-        const balkenStriche = balkenHier.map((b) => ({ punkte: [[b.x, b.y0], [b.x, b.y1]], breite }));
-        // Lesereihenfolge: nichts darf über die Grundlinie der vorigen Zeile derselben Lesespalte ragen
-        // (sonst wirkt es wie dieselbe Zeile); Zeilen über die ganze Breite zählen für alle Spalten.
-        const spur = `${neben(z) || z.bahn === "stichwort" ? z.bahn : "haupt"}${spalte}`;
-        const zaehlt = (v) => z.bahn === "voll" ? [...belegt.values()].some((b) => b.has(v)) : belegt.get(spur)?.has(v) || belegt.get("voll")?.has(v);
-        let vor = ziel - 1;
-        while (vor >= 0 && !zaehlt(vor)) vor--;
-        const ys = pruef.flatMap((s) => s.punkte.map(([, py]) => py));
-        const ueberGrundlinie = vor >= 0 && ys.length > 0 && Math.min(...ys) < linien[vor] + 0.2 * xh;
-        if (ueberGrundlinie || beruehrt(profil(pruef, false), unten, untenBalken) || beruehrt(profil(balkenStriche, false), unten)) {
+        if (!r.ok) {
           ziel += 1;
           continue;
         }
+        const { y, striche, balkenHier, balkenStriche, spur, x0, x1, imRahmen } = r;
         for (const s of striche) if (s.grund != null) s.spur = spur;   // für die Tests
         seite.push(...striche);
         vereinen(unten, striche);

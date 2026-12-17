@@ -1,6 +1,6 @@
-import { Handschrift, goodnotesDatei, VOREINSTELLUNGEN, GLIEDERUNG, NATUR, LAYOUTS, anweisungenLesen, anweisungenAnwenden } from "./handschrift.js?v=20261117";
-import { trainingEinrichten, eigeneLaden, mitEigenen } from "./training.js?v=20261117";
-import { REGELBLATT } from "./regelblatt.js?v=20261117";
+import { Handschrift, goodnotesDatei, VOREINSTELLUNGEN, GLIEDERUNG, NATUR, LAYOUTS, anweisungenLesen, anweisungenAnwenden } from "./handschrift.js?v=20261217";
+import { trainingEinrichten, eigeneLaden, mitEigenen } from "./training.js?v=20261217";
+import { REGELBLATT } from "./regelblatt.js?v=20261217";
 
 const $ = (id) => document.getElementById(id);
 const SPEICHER = { schluessel: "handschrift-schluessel", entwurf: "handschrift-entwurf" };
@@ -140,7 +140,7 @@ function oeffnen(daten) {
   $("sperren").addEventListener("click", () => { localStorage.removeItem(SPEICHER.schluessel); location.reload(); });
   trainingEinrichten({
     daten: () => zustand.daten,
-    zaehlerAus: () => Object.fromEntries(Object.entries(zustand.daten.glyphen).map(([c, l]) => [c, l.length])),
+    zaehlerAus: () => Object.fromEntries(Object.entries(zustand.daten.glyphen).map(([c, l]) => [c, l.filter((g) => !g.testblatt).length])),
     geaendert: () => { zustand.daten = mitEigenen(zustand.basis, eigeneLaden()); neuSetzen(); },
     teilen: dateienTeilen,
   });
